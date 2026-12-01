@@ -3,40 +3,43 @@
 
 if SOC_SERIES_HPM5300
 
-config SOC_SERIES
+configdefault SOC_SERIES
 	default "hpm5300"
 
-config SYS_CLOCK_HW_CYCLES_PER_SEC
-	default 24000000
+configdefault CLOCK_CONTROL
+	default y
 
-config KERNEL_ENTRY
+configdefault SYS_CLOCK_HW_CYCLES_PER_SEC
+	default $(dt_node_int_prop_int,$(dt_nodelabel_path,mtimer),clock-frequency)
+
+configdefault KERNEL_ENTRY
 	default "_start"
 
-config ICACHE
+configdefault ICACHE
 	default y
 
-config DCACHE
+configdefault DCACHE
 	default y
 
-config RISCV_SOC_INTERRUPT_INIT
+configdefault RISCV_SOC_INTERRUPT_INIT
 	default y
 
-config 2ND_LVL_ISR_TBL_OFFSET
+configdefault 2ND_LVL_ISR_TBL_OFFSET
 	default 12
 
-config 2ND_LVL_INTR_00_OFFSET
+configdefault 2ND_LVL_INTR_00_OFFSET
 	default 11
 
-config MAX_IRQ_PER_AGGREGATOR
+configdefault MAX_IRQ_PER_AGGREGATOR
 	default 128
 
-config NUM_IRQS
+configdefault NUM_IRQS
 	default 140
 
-config CACHE_MANAGEMENT
+configdefault CACHE_MANAGEMENT
 	default y
 
-config CACHE_ANDES_INIT_PRIORITY
+configdefault CACHE_ANDES_INIT_PRIORITY
 	default 60
 
 choice CACHE_TYPE

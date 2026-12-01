@@ -8,7 +8,7 @@ arch: riscv
 toolchain:
   - zephyr
   - cross-compile
-ram: 256
+ram: 288
 flash: 1024
 supported:
   - gpio
