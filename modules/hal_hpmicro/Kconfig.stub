@@ -1,0 +1,5 @@
+# Copyright (c) 2026 The HPM Zephyr Module Contributors
+# SPDX-License-Identifier: Apache-2.0
+#
+# The real glue Kconfig is sourced from Kconfig.hpm. This stub satisfies the
+# hal_hpmicro module's kconfig-ext hook when it is part of ZEPHYR_MODULES.

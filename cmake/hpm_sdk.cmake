@@ -9,6 +9,13 @@ if(NOT HPM_SDK_DIR AND DEFINED ENV{HPM_SDK_DIR})
   set(HPM_SDK_DIR "$ENV{HPM_SDK_DIR}")
 endif()
 
+# The west manifest places the hal_hpmicro module at modules/hal/hpmicro. Its
+# hpm_sdk/ subtree is the trimmed vendor HAL used by Zephyr.
+if(NOT HPM_SDK_DIR AND DEFINED ZEPHYR_BASE AND
+   EXISTS "${ZEPHYR_BASE}/../modules/hal/hpmicro/hpm_sdk/cmake/cmake-ext.cmake")
+  set(HPM_SDK_DIR "${ZEPHYR_BASE}/../modules/hal/hpmicro/hpm_sdk")
+endif()
+
 if(NOT HPM_SDK_DIR AND DEFINED ENV{HPM_SDK_BASE})
   set(HPM_SDK_DIR "$ENV{HPM_SDK_BASE}")
 endif()

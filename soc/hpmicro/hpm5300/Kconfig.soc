@@ -3,7 +3,7 @@
 
 config SOC_SERIES_HPM5300
 	bool
-	select SOC_FAMILY_HPM
+	select SOC_FAMILY_HPMICRO
 
 config SOC_SERIES
 	default "hpm5300" if SOC_SERIES_HPM5300

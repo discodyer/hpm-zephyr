@@ -35,7 +35,7 @@ REQUIRED = (
     "scripts/generate_hpm5361_pinctrl.py",
     "scripts/check_pinctrl.py",
     "scripts/hpm_sdk_baseline.py",
-    "modules/hpm_sdk/baseline.env",
+    "modules/hal_hpmicro/baseline.env",
 )
 
 PACKAGE_MODELS = {
@@ -54,7 +54,7 @@ def _kconfig_symbols(text: str, prefix: str) -> set[str]:
 def _check_sdk_mapping(root: Path) -> list[str]:
     errors = []
     sdk_dir = os.environ.get("HPM_SDK_DIR")
-    kconfig = (root / "modules/hpm_sdk/Kconfig").read_text(encoding="utf-8")
+    kconfig = (root / "modules/hal_hpmicro/Kconfig").read_text(encoding="utf-8")
     selections = _kconfig_symbols(kconfig, "USE_HPMSDK_")
 
     missing_dependencies = [

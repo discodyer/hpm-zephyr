@@ -12,7 +12,7 @@ dts/riscv/hpmicro/           HPM5300 devicetree sources and package pinctrl
 dts/bindings/                Devicetree bindings
 drivers/                     Zephyr drivers backed by HPM SDK
 include/                     Public DT bindings and driver headers
-modules/hpm_sdk/             HPM SDK integration glue
+modules/hal_hpmicro/         HPM SDK build glue and board compatibility shim
 ```
 
 ## Supported boards
@@ -116,13 +116,13 @@ for HPM programming.
 The module can be validated without adding it to the west manifest:
 
 ```sh
-ZEPHYR_BASE="$PWD/zephyr" HPM_SDK_DIR="$PWD/hpm_sdk" \
+ZEPHYR_BASE="$PWD/zephyr" HPM_SDK_DIR="$PWD/modules/hal/hpmicro/hpm_sdk" \
   ./hpm-zephyr/scripts/smoke_build.sh
-ZEPHYR_BASE="$PWD/zephyr" HPM_SDK_DIR="$PWD/hpm_sdk" \
+ZEPHYR_BASE="$PWD/zephyr" HPM_SDK_DIR="$PWD/modules/hal/hpmicro/hpm_sdk" \
   ./hpm-zephyr/scripts/xip_smoke_build.sh
 HPM_SDK_ALL_DRIVERS=y ZEPHYR_BASE="$PWD/zephyr" \
-  HPM_SDK_DIR="$PWD/hpm_sdk" ./hpm-zephyr/scripts/xip_smoke_build.sh
-ZEPHYR_BASE="$PWD/zephyr" HPM_SDK_DIR="$PWD/hpm_sdk" \
+  HPM_SDK_DIR="$PWD/modules/hal/hpmicro/hpm_sdk" ./hpm-zephyr/scripts/xip_smoke_build.sh
+ZEPHYR_BASE="$PWD/zephyr" HPM_SDK_DIR="$PWD/modules/hal/hpmicro/hpm_sdk" \
   ./hpm-zephyr/scripts/twister_smoke.sh
 ```
 
@@ -244,13 +244,13 @@ an SDK update with:
 
 ## HPM SDK integration
 
-The complete, unmodified upstream `hpm_sdk` is kept as a separate west project
-and pinned by full commit SHA. Zephyr-specific integration lives in
-`modules/hpm_sdk/` and in the Zephyr drivers under `drivers/`. This keeps the
-same clean upstream-HAL boundary used by `hal_stm32`, but uses HPM-specific
-per-IP selection rather than STM32's SoC-family source lists. Only HAL sources
-selected by Zephyr configuration are compiled; SDK middleware, components and
-samples stay out of the default build.
+The `hal_hpmicro` module provides the HPM SDK tree under `hpm_sdk/` and is
+pinned by full commit SHA in the west manifest. Zephyr-specific integration
+lives in `modules/hal_hpmicro/` and in the Zephyr drivers under `drivers/`.
+This keeps the same clean upstream-HAL boundary used by `hal_stm32`, but uses
+HPM-specific per-IP selection rather than STM32's SoC-family source lists.
+Only HAL sources selected by Zephyr configuration are compiled; SDK
+middleware, components and samples stay out of the default build.
 
 `HAS_HPMSDK_*` is selected only by the SoC definition and describes silicon
 capabilities. `USE_HPMSDK_*` is selected by the Zephyr integration that needs a
@@ -258,12 +258,12 @@ vendor HAL source. Devicetree still controls which instances a board enables.
 The optional `CONFIG_HPM_SDK_BUILD_ALL_DRIVERS=y` compiles every HAL source
 listed for the selected SoC for build-only regression testing.
 
-The tested Zephyr and HPM SDK revisions, plus hashes of the selected SoC HAL
-list and vendor driver source manifest, are recorded in
-`modules/hpm_sdk/baseline.env`. Verify a checkout with:
+The tested Zephyr and HAL module revisions, plus hashes of the selected SoC
+HAL list and vendor driver source manifest, are recorded in
+`modules/hal_hpmicro/baseline.env`. Verify a checkout with:
 
 ```sh
-HPM_SDK_DIR="$PWD/hpm_sdk" ZEPHYR_BASE="$PWD/zephyr" \
+HPM_SDK_DIR="$PWD/modules/hal/hpmicro/hpm_sdk" ZEPHYR_BASE="$PWD/zephyr" \
   ./hpm-zephyr/scripts/hpm_sdk_baseline.py
 ```
 
@@ -283,7 +283,7 @@ change and perform these steps in order:
 4. Run the normal and all-HAL builds. Review the final map for unexpected
    vendor objects and any duplicate or undefined symbols.
 5. Update the HPM SDK SHA in the west manifest and regenerate
-   `modules/hpm_sdk/baseline.env` with `--write` only after the review passes.
+   `modules/hal_hpmicro/baseline.env` with `--write` only after the review passes.
 6. Record the tested Zephyr revision and validation result in
    `docs/agent/tasks.md`, then freeze a release manifest with
    `west manifest --freeze`.

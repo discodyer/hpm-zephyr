@@ -15,7 +15,7 @@ import subprocess
 import sys
 
 ROOT = Path(__file__).resolve().parents[1]
-BASELINE = ROOT / "modules/hpm_sdk/baseline.env"
+BASELINE = ROOT / "modules/hal_hpmicro/baseline.env"
 
 REQUIRED_KEYS = (
     "HPM_SDK_REVISION",

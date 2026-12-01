@@ -34,7 +34,7 @@ class BaselineTest(unittest.TestCase):
     def run_check(self, baseline: Path) -> subprocess.CompletedProcess[str]:
         source = SCRIPT.read_text(encoding="utf-8")
         source = source.replace(
-            'BASELINE = ROOT / "modules/hpm_sdk/baseline.env"',
+            'BASELINE = ROOT / "modules/hal_hpmicro/baseline.env"',
             f"BASELINE = Path({str(baseline)!r})",
         )
         test_script = Path(self.tmp.name) / "baseline_check.py"
