@@ -1,4 +1,7 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/*
+ * Copyright (c) 2026 Cody Gu <gujiaqi@iscas.ac.cn>
+ * SPDX-License-Identifier: Apache-2.0
+ */
 
 #include <zephyr/drivers/gpio.h>
 #include <zephyr/drivers/pinctrl.h>
@@ -32,6 +35,7 @@ static struct {
 	atomic_t last_pulse;
 	uint32_t period;
 	uint32_t pulse;
+	uint32_t alternate_pulse;
 	uint32_t period_tolerance;
 	uint32_t pulse_tolerance;
 	pwm_flags_t flags;
@@ -69,7 +73,10 @@ static void pwm_captured(const struct device *dev, uint32_t channel, uint32_t pe
 		errors |= CALLBACK_PERIOD;
 	}
 	if ((capture_state.flags & PWM_CAPTURE_TYPE_PULSE) != 0U &&
-	    !within_tolerance(pulse, capture_state.pulse, capture_state.pulse_tolerance)) {
+	    !within_tolerance(pulse, capture_state.pulse, capture_state.pulse_tolerance) &&
+	    (capture_state.alternate_pulse == 0U ||
+	     !within_tolerance(pulse, capture_state.alternate_pulse,
+			       capture_state.pulse_tolerance))) {
 		errors |= CALLBACK_PULSE;
 	}
 	atomic_set(&capture_state.last_period, period);
@@ -89,6 +96,7 @@ static void prepare_capture(uint32_t period_ns, uint32_t pulse_ns, pwm_flags_t o
 	}
 	capture_state.period = capture_rate * period_ns / NSEC_PER_SEC;
 	capture_state.pulse = capture_rate * active_ns / NSEC_PER_SEC;
+	capture_state.alternate_pulse = 0U;
 	/* Independent of observations: one percent, with a 32-cycle floor. */
 	capture_state.period_tolerance = MAX(capture_state.period / 100U, 32U);
 	capture_state.pulse_tolerance = MAX(capture_state.pulse / 100U, 32U);
@@ -262,6 +270,66 @@ ZTEST(hpm_pwm_loop, test_continuous_capture_wrap_disable_rearm)
 	zassert_true(count >= 5U, "PWM continuous capture did not resume");
 	k_sem_reset(&captured);
 	check_quiet(count);
+}
+
+ZTEST(hpm_pwm_loop, test_duty_updates_preserve_shared_counter)
+{
+	const pwm_flags_t flags = PWM_CAPTURE_TYPE_BOTH | PWM_CAPTURE_MODE_CONTINUOUS;
+
+	zassert_ok(
+		pwm_set(output, OUTPUT_CHANNEL, PWM_MSEC(1), PWM_USEC(250), PWM_POLARITY_NORMAL));
+	/* An unwired channel shares the source counter with the fixture output. */
+	zassert_ok(pwm_set(output, 0U, PWM_MSEC(1), PWM_USEC(500), PWM_POLARITY_NORMAL));
+	k_msleep(QUIET_MS);
+	prepare_capture(PWM_MSEC(1), PWM_USEC(250), PWM_POLARITY_NORMAL, flags);
+	zassert_ok(pwm_configure_capture(capture, CAPTURE_CHANNEL, flags, pwm_captured,
+					 &capture_state));
+	zassert_ok(pwm_enable_capture(capture, CAPTURE_CHANNEL));
+
+	/* Rewrites must not shorten a pulse or prevent a whole period from elapsing. */
+	for (uint32_t i = 0U; i < 200U; i++) {
+		zassert_ok(pwm_set(output, OUTPUT_CHANNEL, PWM_MSEC(1), PWM_USEC(250),
+				   PWM_POLARITY_NORMAL));
+		zassert_ok(pwm_set(output, 0U, PWM_MSEC(1), PWM_USEC(500), PWM_POLARITY_NORMAL));
+		k_usleep(100U);
+	}
+
+	zassert_ok(pwm_disable_capture(capture, CAPTURE_CHANNEL));
+	check_capture_errors();
+	zassert_true(atomic_get(&capture_state.count) >= 10U,
+		     "Duty writes restarted the shared PWM counter");
+}
+
+ZTEST(hpm_pwm_loop, test_changing_duty_has_no_partial_pulses)
+{
+	const pwm_flags_t flags = PWM_CAPTURE_TYPE_BOTH | PWM_CAPTURE_MODE_CONTINUOUS;
+
+	if (!IS_ENABLED(CONFIG_PWM_HPMICRO_UPDATE_ON_RELOAD)) {
+		ztest_test_skip();
+		return;
+	}
+
+	zassert_ok(
+		pwm_set(output, OUTPUT_CHANNEL, PWM_MSEC(1), PWM_USEC(250), PWM_POLARITY_NORMAL));
+	k_msleep(QUIET_MS);
+	prepare_capture(PWM_MSEC(1), PWM_USEC(250), PWM_POLARITY_NORMAL, flags);
+	capture_state.alternate_pulse = capture_rate * PWM_USEC(750) / NSEC_PER_SEC;
+	zassert_ok(pwm_configure_capture(capture, CAPTURE_CHANNEL, flags, pwm_captured,
+					 &capture_state));
+	zassert_ok(pwm_enable_capture(capture, CAPTURE_CHANNEL));
+
+	/* Deliberately update in different parts of the pulse and counter period. */
+	for (uint32_t i = 0U; i < 500U; i++) {
+		zassert_ok(pwm_set(output, OUTPUT_CHANNEL, PWM_MSEC(1),
+				   (i & 1U) != 0U ? PWM_USEC(250) : PWM_USEC(750),
+				   PWM_POLARITY_NORMAL));
+		k_busy_wait(73U);
+	}
+
+	zassert_ok(pwm_disable_capture(capture, CAPTURE_CHANNEL));
+	check_capture_errors();
+	zassert_true(atomic_get(&capture_state.count) >= 20U,
+		     "PWM duty updates interrupted the output");
 }
 
 ZTEST(hpm_pwm_loop, test_zero_and_full_duty_constant_levels)

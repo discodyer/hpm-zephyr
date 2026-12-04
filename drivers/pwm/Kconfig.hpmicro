@@ -1,4 +1,4 @@
-# Copyright (c) 2026 The HPM Zephyr Module Contributors
+# Copyright (c) 2026 Cody Gu <gujiaqi@iscas.ac.cn>
 # SPDX-License-Identifier: Apache-2.0
 
 DT_COMPAT_HPM_PWM := hpmicro,hpm-pwm
@@ -19,3 +19,12 @@ config PWM_HPMICRO
 	  Measured periods must be shorter than one full 28-bit counter cycle.
 	  The HPMicro extension API provides complementary outputs with dead-time
 	  insertion, fault handling, and raw input-capture access.
+
+config PWM_HPMICRO_UPDATE_ON_RELOAD
+	bool "Latch PWM duty updates at the period boundary"
+	depends on PWM_HPMICRO
+	help
+	  Use comparator 23 as a period-end event so duty updates cannot
+	  change compare matches partway through a PWM pulse. Comparator 23
+	  is reserved from the raw capture and reference output extensions.
+	  Standard capture on an independent PWM block remains available.

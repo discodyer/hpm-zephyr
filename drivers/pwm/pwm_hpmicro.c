@@ -1,5 +1,4 @@
 /*
- * Copyright (c) 2026 The HPM Zephyr Module Contributors
  * Copyright (c) 2026 Cody Gu <gujiaqi@iscas.ac.cn>
  * SPDX-License-Identifier: Apache-2.0
  */
@@ -35,6 +34,7 @@ LOG_MODULE_REGISTER(pwm_hpmicro, CONFIG_PWM_LOG_LEVEL);
 #define HPM_PWM_MAX_PERIOD          (PWM_RLD_RLD_MASK >> PWM_RLD_RLD_SHIFT)
 #define HPM_PWM_CAPTURE_MAX_XRLD    (PWM_RLD_XRLD_MASK >> PWM_RLD_XRLD_SHIFT)
 #define HPM_PWM_CAPTURE_COUNT_SHIFT PWM_CNT_CNT_SHIFT
+#define HPM_PWM_RELOAD_COMPARATOR   23U
 
 struct hpm_pwm_config {
 	PWM_Type *base;
@@ -50,6 +50,9 @@ struct hpm_pwm_data {
 	struct k_mutex lock;
 	uint32_t frequency;
 	bool output_configured;
+	uint32_t output_period;
+	uint32_t output_channels;
+	uint32_t output_inverted;
 #ifdef CONFIG_PWM_CAPTURE
 	pwm_capture_callback_handler_t capture_callback;
 	void *capture_user_data;
@@ -70,6 +73,21 @@ static bool hpm_pwm_capture_is_active(const struct hpm_pwm_data *data)
 	ARG_UNUSED(data);
 	return false;
 #endif
+}
+
+static void hpm_pwm_configure_reload_event(PWM_Type *base, uint32_t reload)
+{
+	pwm_cmp_config_t cmp_config;
+
+	if (!IS_ENABLED(CONFIG_PWM_HPMICRO_UPDATE_ON_RELOAD)) {
+		return;
+	}
+
+	pwm_get_default_cmp_config(base, &cmp_config);
+	cmp_config.cmp = reload;
+	cmp_config.mode = pwm_cmp_mode_output_compare;
+	cmp_config.update_trigger = pwm_shadow_register_update_on_modify;
+	(void)pwm_load_cmp_shadow_on_match(base, HPM_PWM_RELOAD_COMPARATOR, &cmp_config);
 }
 
 static int hpm_pwm_set_cycles(const struct device *dev, uint32_t channel, uint32_t period_cycles,
@@ -116,9 +134,24 @@ static int hpm_pwm_set_cycles(const struct device *dev, uint32_t channel, uint32
 	}
 	data->output_configured = true;
 
-	pwm_stop_counter(config->base);
-	pwm_timer_reset(config->base);
-	pwm_set_reload(config->base, 0U, reload);
+	/*
+	 * All outputs share a counter. Restarting it for a duty update truncates
+	 * pulses on every channel, including the other phases of a motor.
+	 */
+	if (data->output_period == period_cycles && (data->output_channels & BIT(channel)) != 0U &&
+	    ((data->output_inverted & BIT(channel)) != 0U) == inverted) {
+		pwm_update_raw_cmp_edge_aligned(config->base, channel, compare);
+		pwm_issue_shadow_register_lock_event(config->base);
+		goto out;
+	}
+
+	if (data->output_period != period_cycles) {
+		pwm_stop_counter(config->base);
+		pwm_timer_reset(config->base);
+		pwm_set_reload(config->base, 0U, reload);
+		hpm_pwm_configure_reload_event(config->base, reload);
+		data->output_period = period_cycles;
+	}
 
 	pwm_get_default_pwm_config(config->base, &pwm_config);
 	pwm_config.enable_output = true;
@@ -135,8 +168,20 @@ static int hpm_pwm_set_cycles(const struct device *dev, uint32_t channel, uint32
 		goto out;
 	}
 
+	if (IS_ENABLED(CONFIG_PWM_HPMICRO_UPDATE_ON_RELOAD)) {
+		/* Initialize the live compare first, then defer subsequent updates. */
+		cmp_config.update_trigger = pwm_shadow_register_update_on_hw_event;
+		pwm_config_cmp(config->base, channel, &cmp_config);
+	}
+
 	pwm_issue_shadow_register_lock_event(config->base);
 	pwm_start_counter(config->base);
+	data->output_channels |= BIT(channel);
+	if (inverted) {
+		data->output_inverted |= BIT(channel);
+	} else {
+		data->output_inverted &= ~BIT(channel);
+	}
 
 out:
 	k_mutex_unlock(&data->lock);
@@ -180,10 +225,13 @@ static int hpm_pwm_set_complementary_impl(const struct device *dev, uint32_t cha
 		goto out;
 	}
 	data->output_configured = true;
+	data->output_period = 0U;
+	data->output_channels = 0U;
 
 	pwm_stop_counter(config->base);
 	pwm_set_start_count(config->base, 0U, 0U);
 	pwm_set_reload(config->base, 0U, reload);
+	hpm_pwm_configure_reload_event(config->base, reload);
 
 	pwm_get_default_cmp_config(config->base, &cmp_config[0]);
 	cmp_config[0].cmp = compare;
@@ -203,6 +251,13 @@ static int hpm_pwm_set_complementary_impl(const struct device *dev, uint32_t cha
 				       ARRAY_SIZE(cmp_config)) != status_success) {
 		ret = -EIO;
 		goto out;
+	}
+
+	if (IS_ENABLED(CONFIG_PWM_HPMICRO_UPDATE_ON_RELOAD)) {
+		for (size_t i = 0U; i < ARRAY_SIZE(cmp_config); i++) {
+			cmp_config[i].update_trigger = pwm_shadow_register_update_on_hw_event;
+			pwm_config_cmp(config->base, channel + i, &cmp_config[i]);
+		}
 	}
 
 	pwm_issue_shadow_register_lock_event(config->base);
@@ -233,6 +288,10 @@ static int hpm_pwm_set_reference_cycles_impl(const struct device *dev, uint8_t c
 	if ((flags & ~PWM_POLARITY_MASK) != 0U) {
 		return -ENOTSUP;
 	}
+	if (IS_ENABLED(CONFIG_PWM_HPMICRO_UPDATE_ON_RELOAD) &&
+	    comparator == HPM_PWM_RELOAD_COMPARATOR) {
+		return -EBUSY;
+	}
 
 	reload = period_cycles - 1U;
 	compare = pulse_cycles == 0U ? period_cycles : period_cycles - pulse_cycles;
@@ -243,15 +302,22 @@ static int hpm_pwm_set_reference_cycles_impl(const struct device *dev, uint8_t c
 		return -EBUSY;
 	}
 	data->output_configured = true;
+	data->output_period = 0U;
+	data->output_channels = 0U;
 	pwm_stop_counter(config->base);
 	pwm_set_start_count(config->base, 0U, 0U);
 	pwm_set_reload(config->base, 0U, reload);
+	hpm_pwm_configure_reload_event(config->base, reload);
 
 	pwm_get_default_cmp_config(config->base, &cmp_config);
 	cmp_config.cmp = compare;
 	cmp_config.mode = pwm_cmp_mode_output_compare;
 	cmp_config.update_trigger = pwm_shadow_register_update_on_modify;
 	pwm_config_cmp(config->base, comparator, &cmp_config);
+	if (IS_ENABLED(CONFIG_PWM_HPMICRO_UPDATE_ON_RELOAD)) {
+		cmp_config.update_trigger = pwm_shadow_register_update_on_hw_event;
+		pwm_config_cmp(config->base, comparator, &cmp_config);
+	}
 
 	pwm_get_default_output_channel_config(config->base, &ch_config);
 	ch_config.cmp_start_index = comparator;
@@ -322,6 +388,8 @@ static int hpm_pwm_configure_fault_impl(const struct device *dev,
 		return -EBUSY;
 	}
 	data->output_configured = true;
+	data->output_period = 0U;
+	data->output_channels = 0U;
 	pwm_config_fault_source(pwm->base, &source);
 
 	for (channel = 0U; channel < HPM_PWM_CHANNELS; channel++) {
@@ -553,6 +621,11 @@ static int hpm_pwm_configure_capture_impl(const struct device *dev, uint8_t comp
 	}
 
 	irq_mask = PWM_IRQ_CMP(comparator);
+
+	if (IS_ENABLED(CONFIG_PWM_HPMICRO_UPDATE_ON_RELOAD) &&
+	    comparator == HPM_PWM_RELOAD_COMPARATOR) {
+		return -EBUSY;
+	}
 
 	k_mutex_lock(&data->lock, K_FOREVER);
 	if (hpm_pwm_capture_is_active(data)) {

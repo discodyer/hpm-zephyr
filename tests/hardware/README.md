@@ -750,6 +750,11 @@ RevD 当前使用 BOOT OFF/OFF、FT2232 interface 0 JTAG、interface 1 UART0。
 
 ## Profile、接线和断言
 
+2026-12-04 新增 PWM duty 更新回归：`hpmicro.hardware.pwm` 检查连续 duty
+重写不会重启共享计数器；`hpmicro.hardware.pwm_reload` 使用相同 loopback fixture，
+启用 `CONFIG_PWM_HPMICRO_UPDATE_ON_RELOAD` 后增加动态占空比无截断脉冲检查。
+本次只进行构建验证，尚未按 loopback 接线运行这两个新增用例；不计入下表的已上板验收数量。
+
 下表列出 32 个 profile 实现形成的 34 个已上板验收配置，具体范围及限制见前述运行记录。
 
 引脚名称是 MCU pad，不是排针序号；按实际 RevD 原理图确认连接点及板载负载。

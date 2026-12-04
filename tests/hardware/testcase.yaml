@@ -1,4 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Cody Gu <gujiaqi@iscas.ac.cn>
 
 common:
   tags:
@@ -150,6 +151,14 @@ tests:
     extra_args:
       - EXTRA_CONF_FILE=profiles/pwm.conf
       - DTC_OVERLAY_FILE=profiles/pwm.overlay
+    harness_config:
+      fixture: hpm_pwm_loop
+  hpmicro.hardware.pwm_reload:
+    extra_args:
+      - EXTRA_CONF_FILE=profiles/pwm.conf
+      - DTC_OVERLAY_FILE=profiles/pwm.overlay
+    extra_configs:
+      - CONFIG_PWM_HPMICRO_UPDATE_ON_RELOAD=y
     harness_config:
       fixture: hpm_pwm_loop
   hpmicro.hardware.qei:

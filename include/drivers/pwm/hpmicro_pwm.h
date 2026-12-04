@@ -1,5 +1,4 @@
 /*
- * Copyright (c) 2026 The HPM Zephyr Module Contributors
  * Copyright (c) 2026 Cody Gu <gujiaqi@iscas.ac.cn>
  * SPDX-License-Identifier: Apache-2.0
  */
@@ -35,6 +34,10 @@ extern "C" {
  * A NULL standard capture callback clears the binding, as required by the
  * blocking capture helpers' timeout cleanup. Enabling capture without a
  * callback returns -EINVAL.
+ *
+ * CONFIG_PWM_HPMICRO_UPDATE_ON_RELOAD reserves comparator 23 for period-end
+ * duty updates. Raw capture configuration and reference output requests
+ * using comparator 23 return -EBUSY in that configuration.
  * @{
  */
 
@@ -201,7 +204,8 @@ static inline int hpm_pwm_get_capture(const struct device *dev, uint8_t comparat
  * QEIV2 or other peripheral trigger.
  *
  * All PWM channels in one block share the counter period. This function resets
- * and restarts that counter, as the standard set_cycles() API does.
+ * and restarts that counter. Standard output duty updates with an unchanged
+ * period do not restart the counter.
  *
  * @param dev PWM device.
  * @param comparator Comparator index from 0 through HPM_PWM_COMPARATOR_COUNT - 1.
